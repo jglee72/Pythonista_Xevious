@@ -3,14 +3,16 @@
 # Description:
 	- Remake of Namco's 1982 classic arcade game using python in Pythonista App. Built natively on and for Iphone 14 Pro Max. Should function on any phone unedited but with scrceen issues. 
 ## TODO:
-	+ At game end need to pause for fade ins/outs not allowing game to start prematurely
-	+ Should saucers shoot lasers? complex. 
-	+ make adaptable to any phone screen size 
-	+ limit solavou to screen limits, not beyond
+	+ DONE: Should saucers shoot lasers?
+	+ Should Turrets fire bombs 
+	+ DONE: make adaptable to any phone screen size 
+	+ DONE: limit solavou to screen limits
 	+ why transparent png not transparent
 	+ make saucer spin with subtext in move_saucer
 	+ add volume, skill level, etc?
-	+ 
+	+ add bigger Boss Explosion
+	+ any other way to map Turret Location
+	+ Pause all lasers and saucer launch until Solavou is ready to go
 
 		
 ## Definitions (What the What?!):
@@ -32,9 +34,11 @@ import time
 import console
 from PIL import Image as PILImage
 from numpy import arange
+SCREEN_SIZE = get_screen_size()
+WIDTH, HEIGHT = SCREEN_SIZE[0],SCREEN_SIZE[1]
 
-""" Solavou is the name of main spaceship. Solavou_Lives is the drawing of lives left  bottom left of game and solacou_lives is the number of lives left in the game. """
 class Solavou_Lives (SpriteNode):
+	""" Solavou is the name of main spaceship. Solavou_Lives is the drawing of lives left  bottom left of game and solacou_lives is the number of lives left in the game. """	
 	# Maintain player number of lives
 	# Add Solavou Lives graphic
 	def __init__(self,**kwargs):
@@ -43,14 +47,15 @@ class Solavou_Lives (SpriteNode):
 		SpriteNode.__init__(self,img,**kwargs)
 		
 class Solavou (SpriteNode):
-	# Main player
+	''' Main player Sprite '''
 	def __init__(self, **kwargs):
 		img = Texture(ui.Image.named('images/IMG_0284.PNG'))
 		SpriteNode.__init__(self, img, **kwargs)
 		self.destroyed = False
 		
-''' End level Boss: flys with terrain side to side firing random laser balls with collision detection, life status, different bkgnd music, big explosion. '''
+
 class FlyingBoss (SpriteNode):
+	''' End level Boss: flys with terrain side to side firing random laser balls with collision detection, life status, different bkgnd music, big explosion. '''
 	def __init__(self, **kwargs):
 		img = Texture(ui.Image.named('images/IMG_0304.PNG'))
 		SpriteNode.__init__(self, img, **kwargs )
@@ -60,6 +65,7 @@ class FlyingBoss (SpriteNode):
 	'''
 # boss_powerbar()
 	def boss_powerbar(self):
+		'''Boss powerbar showing health of the Boss Suacer. Self healing at random intervals'''
 		self.background_color = '#2c3e50'
 		
 		# Max dimensions for the power bar
@@ -90,6 +96,8 @@ class FlyingBoss (SpriteNode):
 		
 	def take_damage(self,sender,amount):
 		self.boss_explosion()
+		self.boss_explosion()
+		self.boss_explosion()
 		self.current_power -= amount
 		if self.current_power <= 0:
 			self.current_power = 0
@@ -119,17 +127,25 @@ class FlyingBoss (SpriteNode):
 	def move_boss(self,sender):
 		boss_list = [Action.move_to(100,730,6)]
 		for c in range(0,20):
-			new_action = Action.move_to(random.random()*430, 730,6)
+			new_action = Action.move_to(random.random()*WIDTH, 730,6)
 			boss_list.append(new_action)
 		boss_list.append(Action.move_to(-100,730,6))
 		sender.boss.run_action(Action.repeat_forever(Action.sequence(boss_list)))
 		
 	def boss_destoyed(self,sender):
-		self.remove_from_parent()
-		sender.boss_spawned = False
 		seq=('arcade:Explosion_1','arcade:Explosion_2','arcade:Explosion_3','arcade:Explosion_4','arcade:Explosion_5','arcade:Explosion_6','arcade:Explosion_7')
 		for idx in range(0,len(seq)):
 			sound.play_effect(seq[idx])
+		# TODO make a big explosion here
+		# Sequence of different explosions?
+		# Run through seq placing explosions around boss body? 
+		# Fade boss and maybe run boss explosion multiple times. BELOW is not doing as expected!!!
+		self.boss_explosion()
+		self.boss_explosion()
+		self.boss_explosion()
+		
+		self.remove_from_parent()
+		sender.boss_spawned = False
 			
 	def boss_explosion(self):
 		# Generate a random position relative ONLY to the boss's center
@@ -147,7 +163,7 @@ class FlyingBoss (SpriteNode):
 		# 4. Animate the explosion scaling up, fading out, and then deleting itself
 		seq = [Action.scale_to(0.5, 2), Action.fade_to(0, 2), Action.remove()]
 		explosion.run_action(Action.sequence(seq))
-		
+# End Flying Boss Class
 	
 class FlyingSaucer (SpriteNode):
 	# Multiple groups of enemies. Each group different path. slight variations with each group
@@ -155,7 +171,7 @@ class FlyingSaucer (SpriteNode):
 	def __init__(self, **kwargs):
 		# image is 8 sep images of a flying saucer, horizontal on outside and vert in 5th position
 		seq=[]
-		img = Texture(ui.Image.named('images/IMG_0312.PNG')).subtexture((0,0,0.125,1))
+		img = Texture(ui.Image.named('images/IMG_0312.PNG'),Size=500).subtexture((0,0,0.125,1))
 		SpriteNode.__init__(self, img, **kwargs)
 		self.destroyed = False
 		
@@ -172,19 +188,20 @@ class FlyingSaucer (SpriteNode):
 		else:
 			for x in range(0, end_range,6):
 				radians=math.radians(x)
-				new_action= A.move_to(430-math.sin(radians)*300, (offset-3*x))
+				new_action= A.move_to(WIDTH-math.sin(radians)*300, (offset-3*x))
 				seq.append(new_action)
 		seq.append(Action.remove()) 
 		sender.saucers[idx].run_action(Action.sequence(seq))
-		
-''' Main block to run game is the Scene class.
-Want:
-+ All saucers on screen, not scrolling and no theme or background music. game not started. game over true
-+ first press, scrolling started, game over false, theme plays followed by background music, add player lives, monitor deaths, fade titles
-+ after 3 deaths, game over true, keep scrolling and kill bkgd music, put titles back up, but keep enemies etc going
-+ next press stop bkgd music explicitly, game started = False, then repeat to first press above overwriting unchanged as needed
-'''
+# End Flying_saucer Class
+
 class MyScene (Scene):
+	''' Main block to run game is the Scene class.
+	Want:
+	+ All saucers on screen, not scrolling and no theme or background music. game not started. game over true
+	+ first press, scrolling started, game over false, theme plays followed by background music, add player lives, monitor deaths, fade titles
+	+ after 3 deaths, game over true, keep scrolling and kill bkgd music, put titles back up, but keep enemies etc going
+	+ next press stop bkgd music explicitly, game started = False, then repeat to first press above overwriting unchanged as needed
+	'''
 	def setup(self):
 		self.scrolling=False
 		# First add background
@@ -205,7 +222,7 @@ class MyScene (Scene):
 		self.game_over = True
 		self.started=False
 		self.explosion_index=0
-		self.solavou_lives=2 # why diff from class
+		self.solavou_lives=6 # why diff from class
 		self.lives=[]
 		self.saucers=[]
 		
@@ -217,6 +234,8 @@ class MyScene (Scene):
 		self.highscore_val = self.load_highscore()
 		
 		self.restart_setup()
+		
+		self.allow_touch = True
 		
 		# Add Solavou
 		self.solavou= Solavou(position=(self.size.w/2,self.size.h/2-50),scale=1,anchor_point=(0.5,0.02),speed=3.2,blend_mode=BLEND_NORMAL, alpha=1.0)
@@ -248,6 +267,10 @@ class MyScene (Scene):
 		self.xevious = SpriteNode(Texture(ui.Image.named('images/IMG_0279.PNG')),position=(self.size.w/2,self.size.h/2+40),x_scale=0.3,y_scale= 0.3)
 		self.add_child(self.xevious)
 		
+	def resume_touches(self):
+		''' Fix for touch interrupting game over sequence '''
+		self.allow_touch = True
+		
 	def load_highscore(self):
 		try:
 			with open('.XeviousHighscore', 'r') as f:
@@ -261,10 +284,9 @@ class MyScene (Scene):
 			self.sprite.add_child(turret)
 			self.turrets.append(turret)
 			
-	'''###### Start and Re-start-only Items ######
-	Run initially always, and at every restart
-	'''
 	def restart_setup(self):
+		''' Start and Re-start-only Items Run initially always, and at every restart
+		'''
 		# Add Lives bottom left screen
 		for i in range(0,self.solavou_lives):
 			self.lives.append (Solavou_Lives(position=(30+30*i, 40),parent=self, scale = 0.8))
@@ -287,8 +309,8 @@ class MyScene (Scene):
 	def stop(self):
 		sound.stop_all_effects()
 	
-	# run once per frame approx
 	def update(self):
+		''' run once per frame approx'''
 		if self.game_over:
 			return 
 		self.check_saucer_collisions()
@@ -309,6 +331,8 @@ class MyScene (Scene):
 		self.score_label.text = str(self.score)
 		
 	def touch_began(self, touch):
+		if not self.allow_touch:
+			return 
 		self.game_over = False
 		# conditions for restart
 		if not self.started and self.scrolling:
@@ -339,10 +363,21 @@ class MyScene (Scene):
 		else:
 			self.shoot_bomb()
 #			print(self.sprite.point_to_scene(self.solavou.position),'')
-			print(self.sprite.point_from_scene(self.solavou.position))
+# Use below print to find turret locations
+#					print(self.sprite.point_from_scene(self.solavou.position))
 	def touch_moved(self, touch):
+		''' Move Solavou within screen limits '''
 		if self.solavou.destroyed==True:
-			return
+			return[0]
+		# Use screen size to limit solavou movement
+		# todo change to variable 
+#		x,y=get_screen_size()
+		if (self.solavou.position[0] >= WIDTH):			
+			self.solavou.run_action(Action.move_by(-1,0,0.0))
+			return 
+		elif (self.solavou.position[0] <=0):
+			self.solavou.run_action(Action.move_by(1,0,0.0))		
+			return 
 		#calculate solavou move based on touch
 		init_position= touch.prev_location
 		new_position=touch.location
@@ -355,21 +390,24 @@ class MyScene (Scene):
 	def spawn_saucer(self):
 		if self.saucer_spawned == True:
 			return
+		if self.solavou.destroyed==True:
+			return 
 		# empty saucers
 		self.saucers=[]
 		# This init position may be overwritten by move_saucer sinewave action causing jumps across screen
 		pos=(-10,self.size.h-random.randrange(12,600,2))
 		self.saucer_spawned = True
-		offset = (random.randrange(500,950,50))
+		# 932 height of iphone 14pro, variables in range deprecated
+		offset = (random.randrange(500,932,50))
 		for i in range(0,5):
-			saucer_temp= FlyingSaucer(position=pos,parent=self, scale = 1.5,speed= 8-i)
+			saucer_temp= FlyingSaucer(position=pos,parent=self, scale = 2.0,speed= 8-i)
 			self.saucers.append(saucer_temp)
 			self.saucers[i].destroyed = False
 			self.saucers[i].move_saucer(self,i,offset)
 		
-	''' Boss comes out every 3rd screen
-	'''
+	
 	def spawn_boss(self):
+		''' Boss enemy final challenge, comes out every 3rd screen '''
 		if self.boss_spawned == True:
 			return
 		self.boss_spawned = True
@@ -378,6 +416,8 @@ class MyScene (Scene):
 		self.boss.move_boss(self)
 		
 	def shoot_boss_laser(self):
+		if self.solavou.destroyed==True:
+			return 
 		self.boss_laser=SpriteNode(Texture(ui. Image.named('images/IMG_0286.PNG')),scale=2,speed=1.5)
 		
 		self.boss_laser.position=self.boss.position
@@ -392,10 +432,12 @@ class MyScene (Scene):
 	def shoot_saucer_laser(self):
 		''' Shoots laser bombs from whatever saucer is the 'zero'th saucer at a given time. Attempts to randomize met with index errors when suacer no longer exists
 		'''
-		self.saucer_laser=SpriteNode(Texture(ui.Image.named('spc:LaserBlue11')),scale=0.5,speed=1.5)
+		if self.solavou.destroyed==True:
+			return 
+		self.saucer_laser=SpriteNode(Texture(ui.Image.named('spc:LaserBlue11')),scale=0.5,speed=1)
 		self.saucer_laser.position=self.saucers[0].position
 		self.add_child(self.saucer_laser)
-		sound.play_effect('digital:PhaserDown1')
+#		sound.play_effect('digital:PhaserDown1')
 		self.saucer_laser.run_action(Action.sequence([Action.move_by(0,-1000, 2), Action.remove()]))
 		# Keep track of boss lasers for impact detection, should remove above happen.
 		self.saucer_lasers.append(self.saucer_laser)
@@ -491,7 +533,7 @@ class MyScene (Scene):
 				self.solavou_hit(self)
 				
 	def solavou_hit(self,sender):
-		''' FIXED: This is not working for removing class the second time round for some reason. Parent is same, image object, all looks right. maybe Node/action issue. Was appending selflives[] issue. Fix was create new lives[] at cleanup()
+		'''
 		New: if Solavou hits two aliens two lives taken at one time.
 		'''
 		self.solavou.destroyed=True
@@ -527,15 +569,15 @@ class MyScene (Scene):
 		self.solavou.destroyed=False
 		
 	def turret_explosion(self,pos):
+		''' Turret explosion '''
 		# define an explosion sequence 
-#		turret_exp=[]
 		turret_seq = [Action.scale_to(0.3,0.3),Action.scale_to(0.1,0.3),Action.fade_to(0,2)]
 		self.turret_exp=SpriteNode('shp:Explosion00')
 		self.turret_exp.position=pos
 		self.turret_exp.scale=0.1
 		self.sprite.add_child(self.turret_exp)
 		self.turret_exp.run_action(Action.sequence(turret_seq))
-		sound.play_effect('arcade:Explosion_3', pitch=0.8, volume=0.4)
+		sound.play_effect('arcade:Explosion_2', pitch=1, volume=0.4)
 		
 	def shoot_laser(self):
 		# limit 3 lasers at a Time
@@ -577,20 +619,23 @@ class MyScene (Scene):
 		self.scrolling=True
 		seq=[Action.move_to(0,0,0),Action.move_by(0,-3850,20),Action.move_to(-444,0,0),Action.move_by(0,-3830,20),Action.move_to(820,0,0),Action.move_by(0,-3830,20),Action.call(self.spawn_boss),Action.move_to(445,0,0),Action.move_by(0,-3830,20),Action.
 		move_to(0,0,0)]
+		self.spawn_boss()
 		self.sprite.run_action(Action.repeat_forever(Action.sequence(seq)))
-		
-	''' items needed to make ready for next player to 'add coins and push 1 player' (i.e. not start new game though).
-	'''
+	
 	def start_over(self):
+		''' items needed to make ready for next player to 'add coins and push 1 player' (i.e. not start new game though).
+		'''
 		self.solavou_lives = 2
 		self.lives=[]
 		self.restart_setup()
 		self.started = True
 		self.score = 0
 		self.turret_reset()
+		# Restart Background from start of map
 		self.scroll_background()
 		
 	def game_over_cleanup(self):
+		self.allow_touch = False
 		self.end_label = LabelNode('Game Over',position=(self.size.w/2,self. size.h/2-300),font=('Marker Felt',34))
 		self.add_child(self.end_label)
 		self.game_over = True
@@ -609,18 +654,18 @@ class MyScene (Scene):
 			self.highscore_val=self.score
 		# Kill background music
 		sound.stop_all_effects()
-		self.xevious.run_action(A.sequence([A.call(play_congrat),A.wait(1.5),A.call(play_you_lose)]))
+		self.xevious.run_action(A.sequence([A.call(play_congrat),A.wait(1.5),A.call(play_you_lose),A.wait(1.5),A.call(self.resume_touches)]))
+		# End Main Scene 
 		
 def play_congrat():
+	''' End game sound effect vocals not in original game, followed by...'''
 	sound.play_effect('voice:female_congratulations')
 def play_you_lose():
+	''' You lose vocals after Cograts'''
 	sound.play_effect('voice:female_you_lose')
 	
-def play_theme():
-	pass
-	# Play theme. move later+ constant
-	#sound.play_effect('music/xeviousTheme.caf')
 def play_norm():
+	'''Irritating background music'''
 	sound.play_effect('music/normPlay.caf')
 	
 	
